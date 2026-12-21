@@ -1,0 +1,156 @@
+# NextOps Dashboard - Azure DevOps CI/CD
+# GitHub repo: devopsinsiders/nextops-dashboard (React + Vite, build output: dist/)
+# Flow: Build once -> Dev VM -> QA VM -> Prod VM (Prod approval Azure DevOps Environment madhe lava)
+#
+# Aadhi Azure DevOps madhe he tayar kara:
+# 1. Pipelines > Environments: dev, qa, prod  (prod var Approvals check lava)
+# 2. Project Settings > Service connections > New > SSH, 3 connections:
+#    ssh-nextops-dev, ssh-nextops-qa, ssh-nextops-prod
+#    Host = VM Public IP, Username = azureuser, Private key = tumchi .pem file
+#    (key fakt Azure DevOps madhe upload kara, chat madhe pathvu naka)
+# 3. Pipeline Variables madhe VITE_API_BASE_URL ani VITE_COPILOT_API_BASE_URL taka.
+#    Note: Vite madhe he URL build velich dist madhe jatat, mhanun tinhi
+#    environment la same API URL disel. Pratyek environment la vegla API
+#    pahije asel tar pratyek environment sathi vegla build karava lagel.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  nodeVersion: '20.x'
+
+stages:
+  - stage: Build
+    displayName: Build NextOps Dashboard
+    jobs:
+      - job: Build
+        steps:
+          - task: NodeTool@0
+            displayName: Use Node.js 20
+            inputs:
+              versionSpec: $(nodeVersion)
+
+          - script: |
+              npm ci
+              npm run build
+            displayName: npm ci and build
+            env:
+              VITE_API_BASE_URL: $(VITE_API_BASE_URL)
+              VITE_COPILOT_API_BASE_URL: $(VITE_COPILOT_API_BASE_URL)
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish dist artifact
+            inputs:
+              targetPath: '$(System.DefaultWorkingDirectory)/dist'
+              artifact: 'nextops-dist'
+              publishLocation: 'pipeline'
+
+  - stage: DeployDev
+    displayName: Deploy to Dev VM
+    dependsOn: Build
+    jobs:
+      - deployment: DeployDev
+        displayName: Deploy Dev
+        environment: dev
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: nextops-dist
+
+                - task: CopyFilesOverSSH@0
+                  displayName: Copy dist to Dev VM
+                  inputs:
+                    sshEndpoint: 'ssh-nextops-dev'
+                    sourceFolder: '$(Pipeline.Workspace)/nextops-dist'
+                    contents: '**'
+                    targetFolder: '/tmp/nextops-dist'
+                    cleanTargetFolder: true
+                    overwrite: true
+
+                - task: SSH@0
+                  displayName: Publish to Nginx on Dev VM
+                  inputs:
+                    sshEndpoint: 'ssh-nextops-dev'
+                    runOptions: 'inline'
+                    inline: |
+                      sudo rm -rf /var/www/html/*
+                      sudo cp -r /tmp/nextops-dist/* /var/www/html/
+                      sudo systemctl restart nginx
+                      curl -f http://localhost/
+
+  - stage: DeployQA
+    displayName: Deploy to QA VM
+    dependsOn: DeployDev
+    jobs:
+      - deployment: DeployQA
+        displayName: Deploy QA
+        environment: qa
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: nextops-dist
+
+                - task: CopyFilesOverSSH@0
+                  displayName: Copy dist to QA VM
+                  inputs:
+                    sshEndpoint: 'ssh-nextops-qa'
+                    sourceFolder: '$(Pipeline.Workspace)/nextops-dist'
+                    contents: '**'
+                    targetFolder: '/tmp/nextops-dist'
+                    cleanTargetFolder: true
+                    overwrite: true
+
+                - task: SSH@0
+                  displayName: Publish to Nginx on QA VM
+                  inputs:
+                    sshEndpoint: 'ssh-nextops-qa'
+                    runOptions: 'inline'
+                    inline: |
+                      sudo rm -rf /var/www/html/*
+                      sudo cp -r /tmp/nextops-dist/* /var/www/html/
+                      sudo systemctl restart nginx
+                      curl -f http://localhost/
+
+  - stage: DeployProd
+    displayName: Deploy to Prod VM
+    dependsOn: DeployQA
+    jobs:
+      - deployment: DeployProd
+        displayName: Deploy Prod
+        environment: prod
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: nextops-dist
+
+                - task: CopyFilesOverSSH@0
+                  displayName: Copy dist to Prod VM
+                  inputs:
+                    sshEndpoint: 'ssh-nextops-prod'
+                    sourceFolder: '$(Pipeline.Workspace)/nextops-dist'
+                    contents: '**'
+                    targetFolder: '/tmp/nextops-dist'
+                    cleanTargetFolder: true
+                    overwrite: true
+
+                - task: SSH@0
+                  displayName: Publish to Nginx on Prod VM
+                  inputs:
+                    sshEndpoint: 'ssh-nextops-prod'
+                    runOptions: 'inline'
+                    inline: |
+                      sudo rm -rf /var/www/html/*
+                      sudo cp -r /tmp/nextops-dist/* /var/www/html/
+                      sudo systemctl restart nginx
+                      curl -f http://localhost/
