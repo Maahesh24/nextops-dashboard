@@ -1,21 +1,27 @@
 # NextOps Dashboard - Azure DevOps CI/CD
-# GitHub repo: devopsinsiders/nextops-dashboard (React + Vite, build output: dist/)
-# Flow: Build once -> Dev VM -> QA VM -> Prod VM (Prod approval Azure DevOps Environment madhe lava)
-#
-# Aadhi Azure DevOps madhe he tayar kara:
-# 1. Pipelines > Environments: dev, qa, prod  (prod var Approvals check lava)
-# 2. Project Settings > Service connections > New > SSH, 3 connections:
-#    ssh-nextops-dev, ssh-nextops-qa, ssh-nextops-prod
-#    Host = VM Public IP, Username = azureuser, Private key = tumchi .pem file
-#    (key fakt Azure DevOps madhe upload kara, chat madhe pathvu naka)
-# 3. Pipeline Variables madhe VITE_API_BASE_URL ani VITE_COPILOT_API_BASE_URL taka.
-#    Note: Vite madhe he URL build velich dist madhe jatat, mhanun tinhi
-#    environment la same API URL disel. Pratyek environment la vegla API
-#    pahije asel tar pratyek environment sathi vegla build karava lagel.
+# GitHub repo: Maahesh24/nextops-dashboard (React + Vite, build output: dist/)
+# Git Flow:
+#   feature/* PR to develop        -> Build only
+#   develop push                   -> Build + Deploy Dev
+#   release/* push                 -> Build + Deploy QA
+#   main push                      -> Build + Deploy Prod (approval on prod environment)
+#   hotfix/* push / PR to main or develop -> Build only
+# Environments: dev, qa, prod (prod has Approvals check)
+# SSH service connections: ssh-nextops-dev, ssh-nextops-qa, ssh-nextops-prod
+# Pipeline variables: VITE_API_BASE_URL, VITE_COPILOT_API_BASE_URL
 
 trigger:
   branches:
     include:
+      - main
+      - develop
+      - release/*
+      - hotfix/*
+
+pr:
+  branches:
+    include:
+      - develop
       - main
 
 pool:
@@ -53,6 +59,7 @@ stages:
   - stage: DeployDev
     displayName: Deploy to Dev VM
     dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'), ne(variables['Build.Reason'], 'PullRequest'))
     jobs:
       - deployment: DeployDev
         displayName: Deploy Dev
@@ -87,7 +94,8 @@ stages:
 
   - stage: DeployQA
     displayName: Deploy to QA VM
-    dependsOn: DeployDev
+    dependsOn: Build
+    condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), ne(variables['Build.Reason'], 'PullRequest'))
     jobs:
       - deployment: DeployQA
         displayName: Deploy QA
@@ -122,7 +130,8 @@ stages:
 
   - stage: DeployProd
     displayName: Deploy to Prod VM
-    dependsOn: DeployQA
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
     jobs:
       - deployment: DeployProd
         displayName: Deploy Prod
