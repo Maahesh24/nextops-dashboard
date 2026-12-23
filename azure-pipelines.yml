@@ -83,7 +83,7 @@ stages:
                       sudo rm -rf /var/www/html/*
                       sudo cp -r /tmp/nextops-dist/* /var/www/html/
                       sudo systemctl restart nginx
-                      curl -f http://localhost/
+                      curl -fsS http://localhost/ > /dev/null
 
   - stage: DeployQA
     displayName: Deploy to QA VM
@@ -118,7 +118,7 @@ stages:
                       sudo rm -rf /var/www/html/*
                       sudo cp -r /tmp/nextops-dist/* /var/www/html/
                       sudo systemctl restart nginx
-                      curl -f http://localhost/
+                      curl -fsS http://localhost/ > /dev/null
 
   - stage: DeployProd
     displayName: Deploy to Prod VM
@@ -153,4 +153,4 @@ stages:
                       sudo rm -rf /var/www/html/*
                       sudo cp -r /tmp/nextops-dist/* /var/www/html/
                       sudo systemctl restart nginx
-                      curl -f http://localhost/
+                      curl -fsS http://localhost/ > /dev/null
